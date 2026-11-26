@@ -13,10 +13,9 @@ import (
 )
 
 type Shell struct {
-	path          string
-	prompt        string
-	builtin       builtins
-	autocompleter *AutoCompleter
+	path    string
+	prompt  string
+	builtin builtins
 }
 
 type Command struct {
@@ -53,31 +52,19 @@ func New() *Shell {
 		},
 	}
 
-	s.autocompleter = &AutoCompleter{shell: &s, isFirstTab: true}
 	return &s
 }
 
 func (s *Shell) Run() error {
-	rlConfig := &readline.Config{
+	rl, err := readline.NewEx(&readline.Config{
 		Prompt:       s.prompt,
-		AutoComplete: s.autocompleter,
-	}
-
-	rlConfig.SetListener(func(line []rune, pos int, key rune) ([]rune, int, bool) {
-		if key != '\t' {
-			s.autocompleter.isFirstTab = true
-		}
-		return line, pos, false
+		AutoComplete: getAutoCompleter(s),
 	})
-
-	rl, err := readline.NewEx(rlConfig)
 	if err != nil {
 		panic(err)
 	}
 
 	defer rl.Close()
-
-	s.autocompleter.refresh = rl.Refresh
 
 	for {
 		input, err := rl.Readline()

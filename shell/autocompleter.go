@@ -1,158 +1,81 @@
-// Package shell is a package
+// Package shell
 package shell
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
+	"sort"
 	"strings"
+
+	"github.com/chzyer/readline"
 )
 
-type AutoCompleter struct {
-	shell      *Shell
-	isFirstTab bool
-	refresh    func()
+func getAutoCompleter(s *Shell) *readline.PrefixCompleter {
+	return readline.NewPrefixCompleter(
+		readline.PcItemDynamic(func(string) []string {
+			commands := make([]string, 0, len(s.builtin))
+
+			for name := range s.builtin {
+				commands = append(commands, name)
+			}
+
+			commands = append(commands, listExecutablesInPath()...)
+
+			return commands
+		}),
+	)
 }
 
-/*
-*	Everything here is really bad done... I will refactor all the auto completition logic...
-*	Ill  make two points to mark here to be done
-*	-[ ] Stablish the stuff we want to acommplis, this doesnt just mean to pass the test. It really means that any design for this should be
-*				 a solid solition instead of a passing tests guesser
-*	-[ ] Do the job on small functions
-* */
+func uniquePathDirectories(path string) []string {
+	seen := make(map[string]struct{})
+	dirs := make([]string, 0)
 
-func (a *AutoCompleter) Do(line []rune, pos int) (newLine [][]rune, length int) {
-	//matches := getMatches(input)
-	//candidates := filterMatches(matches)
-
-	input := string(line[:pos])
-	var matches []string
-	for command := range a.shell.builtin {
-		if strings.HasPrefix(command, input) {
-			matches = append(matches, command)
-		}
-	}
-
-	var isDir bool
-	directory := a.shell.path
-
-	spacePos := strings.Index(input, " ") // cambiar por cut
-	if spacePos != -1 {
-		//directory, _ = os.Getwd()
-		input = input[spacePos+1:]
-		if strings.HasSuffix(input, string(filepath.Separator)) {
-			directory = filepath.Clean(input)
-			input = ""
-		} else {
-			dir := filepath.Dir(input)
-			name := filepath.Base(input)
-			info, err := os.Stat(dir)
-
-			if err == nil && info.IsDir() {
-				directory = dir
-				input = name
-			} else {
-				directory, _ = os.Getwd()
-			}
-		}
-		pos = len(input)
-	}
-
-	for _, dir := range filepath.SplitList(directory) {
-		files, err := os.ReadDir(dir)
+	for dir := range strings.SplitSeq(path, string(os.PathListSeparator)) {
+		resolved, err := filepath.EvalSymlinks(dir)
 		if err != nil {
 			continue
 		}
 
-		for _, f := range files {
-			info, err := f.Info()
-			if err != nil {
-				continue
-			}
-
-			if strings.HasPrefix(f.Name(), input) {
-				if spacePos != -1 || info.Mode().Perm()&0o111 != 0 {
-					if info.IsDir() {
-						isDir = true
-						matches = append(matches, f.Name()+"/")
-						pos++
-					} else {
-						matches = append(matches, f.Name())
-					}
-				}
-			} else if input == "." {
-
-				isDir = true
-				matches = append(matches, f.Name()+"/")
-			}
+		if _, exists := seen[resolved]; exists {
+			continue
 		}
+
+		seen[resolved] = struct{}{}
+		dirs = append(dirs, dir)
 	}
 
-	return a.showMatches(input, matches, pos, isDir)
+	return dirs
 }
 
-func (a *AutoCompleter) showMatches(input string, matches []string, pos int, isDir bool) (newLine [][]rune, length int) {
-	slices.Sort(matches)
-	matches = slices.Compact(matches)
+func listExecutablesInPath() []string {
+	executables := make([]string, 0)
 
-	switch len(matches) {
-	case 0:
-		fmt.Print("\a")
-		a.isFirstTab = true
-	case 1:
-		a.isFirstTab = true
-		match := strings.TrimPrefix(matches[0], input)
-
-		if isDir {
-			return [][]rune{
-				[]rune(match),
-			}, len([]rune(input))
+	for _, pathDir := range uniquePathDirectories(os.Getenv("PATH")) {
+		items, err := os.ReadDir(pathDir)
+		if err != nil {
+			continue
 		}
-		return [][]rune{
-			[]rune(match + " "),
-		}, len([]rune(input))
-	default:
-		// este codigo es muy feo pero basicamente buscamos si en los resultados tenemos
-		// alguna palabra común para poder añadirla, por ejemplo si mis resultados al primer tab
-		// son foo_bar_xyz y foo_bar_zyx si y le damos al tab con esto se nos añade bar_
-		var wordToadd strings.Builder
-		for i, c := range matches[0][pos:] {
-			if isXinallY(c, i, pos, matches[0:]) {
-				wordToadd.WriteRune(c)
-				continue
+
+		for _, item := range items {
+			fullPath := filepath.Join(pathDir, item.Name())
+
+			if isExecutable(fullPath) {
+				executables = append(executables, item.Name())
 			}
-			break
 		}
-
-		if wordToadd.Len() > 0 {
-			return [][]rune{[]rune(wordToadd.String())}, 0
-		}
-
-		if a.isFirstTab {
-			a.isFirstTab = false
-			fmt.Print("\a")
-		}
-
-		fmt.Print("\n" + strings.Join(matches, "  ") + "\n")
-
-		if a.refresh != nil {
-			a.refresh()
-		}
-
-		a.isFirstTab = true
-
-		wordToadd.Reset()
 	}
-	return nil, pos
+
+	sort.Strings(executables)
+	return executables
 }
 
-func isXinallY(c rune, i, pos int, matches []string) bool {
-	for _, match := range matches {
-		if match[i+pos] != byte(c) {
-			return false
-		}
+func isExecutable(filepath string) bool {
+	stat, err := os.Stat(filepath)
+	if err != nil {
+		return false
 	}
-	return true
+	if stat.IsDir() {
+		return false
+	}
+	return stat.Mode()&0o111 != 0
 }
