@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/chzyer/readline"
+	"golang.org/x/term"
 )
 
 type Shell struct {
@@ -55,41 +55,92 @@ func New() *Shell {
 	return &s
 }
 
+const (
+	keyEnter = '\r'
+	keyCtrlC = 0x03
+	keyTab   = '\t'
+)
+
 func (s *Shell) Run() error {
-	rl, err := readline.NewEx(&readline.Config{
-		Prompt:       s.prompt,
-		AutoComplete: getAutoCompleter(s),
-	})
+	oldState, err := term.MakeRaw(int(os.Stdin.Fd()))
 	if err != nil {
 		panic(err)
 	}
+	defer term.Restore(int(os.Stdin.Fd()), oldState)
 
-	defer rl.Close()
+	var line []byte
+	buf := make([]byte, 1)
+
+	fmt.Print(s.prompt)
 
 	for {
-		input, err := rl.Readline()
-		if err != nil { // io.EOF
-			break
-		}
-
-		name, args, redirects, err := parse(strings.NewReader(input))
+		_, err := os.Stdin.Read(buf)
 		if err != nil {
-			log.Println(err)
-			continue
-		}
-
-		command := Command{
-			shell:     s,
-			name:      name,
-			args:      args,
-			redirects: redirects,
-		}
-
-		if handleCommand(command) {
 			break
 		}
+
+		key := buf[0]
+
+		switch key {
+		case keyEnter:
+			fmt.Print("\r\n")
+			if strings.TrimSpace(string(line)) == "exit" {
+				return nil
+			}
+
+			// evita problemas volviendo al modo anterioir  a raw para fallos con stdin y out
+			if err := term.Restore(int(os.Stdin.Fd()), oldState); err != nil {
+				return err
+			}
+
+			s.parseAndExecuteCommand(string(line))
+			line = nil
+
+			// Volver a activar modo raw
+			if _, err := term.MakeRaw(int(os.Stdin.Fd())); err != nil {
+				return err
+			}
+
+			fmt.Print(s.prompt)
+
+		case keyCtrlC:
+			fmt.Print("\r\n")
+			line = nil
+			fmt.Print(s.prompt)
+		case keyTab:
+		case 0x7f, 0x08:
+			// Backspace
+			if len(line) > 0 {
+				line = line[:len(line)-1]
+				fmt.Print("\b \b")
+			}
+		default:
+			line = append(line, key)
+			_, err := os.Stdout.Write(buf)
+			if err != nil {
+				log.Print("welp")
+			}
+		}
+
 	}
+
 	return nil
+}
+
+func (s *Shell) parseAndExecuteCommand(input string) {
+	name, args, redirects, err := parse(strings.NewReader(input))
+	if err != nil {
+		log.Println(err)
+	}
+
+	command := Command{
+		shell:     s,
+		name:      name,
+		args:      args,
+		redirects: redirects,
+	}
+
+	handleCommand(command)
 }
 
 func (s *Shell) isBuiltin(name string) bool {
