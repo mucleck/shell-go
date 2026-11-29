@@ -13,9 +13,10 @@ import (
 )
 
 type Shell struct {
-	path    string
-	prompt  string
-	builtin builtins
+	path          string
+	prompt        string
+	builtin       builtins
+	hasPressedTab bool
 }
 
 type Command struct {
@@ -56,7 +57,7 @@ func New() *Shell {
 }
 
 const (
-	keyEnter = '\r'
+	keyEnter = '\n'
 	keyCtrlC = 0x03
 	keyTab   = '\t'
 )
@@ -82,8 +83,9 @@ func (s *Shell) Run() error {
 		key := buf[0]
 
 		switch key {
-		case keyEnter:
+		case '\r', '\n':
 			fmt.Print("\r\n")
+
 			if strings.TrimSpace(string(line)) == "exit" {
 				return nil
 			}
@@ -108,6 +110,89 @@ func (s *Shell) Run() error {
 			line = nil
 			fmt.Print(s.prompt)
 		case keyTab:
+			if completingCommand(line) {
+				matches := s.getCommandMatches(string(line))
+
+				switch len(matches) {
+				case 0:
+					fmt.Print("\a")
+				case 1:
+					suffix := matches[0][len(line):]
+					line = append(line, []byte(suffix+" ")...)
+					fmt.Print(suffix + " ")
+				default:
+					prefix := longestCommonPrefix(matches)
+
+					if len(prefix) > len(line) {
+						suffix := prefix[len(line):]
+						line = append(line, []byte(suffix)...)
+						fmt.Print(suffix)
+					} else {
+						if !s.hasPressedTab {
+							fmt.Print("\a")
+							s.hasPressedTab = !s.hasPressedTab
+							continue
+						}
+
+						fmt.Print("\r\n")
+						os.Stdout.Write([]byte(strings.Join(matches, "  ")))
+						fmt.Print("\r\n")
+						fmt.Print(s.prompt, string(line))
+						s.hasPressedTab = false
+						continue
+					}
+				}
+
+				s.hasPressedTab = false
+			} else {
+				// clearly completing a file
+				// we  have to complete the last argument so we can look to get all the  bytes untill
+				// a space. If done correctly we should invoke the lexer and get the actual path considering thee "" and ''
+				// but this is fine for now and easy to replace in a future
+				arg, _ := getArgument(string(line))
+				matches := s.getFilesMatches(arg)
+
+				switch len(matches) {
+				case 0:
+					fmt.Print("\a")
+				case 1:
+					suffix := matches[0][len(arg):]
+					if !strings.HasSuffix(matches[0], "/") {
+						suffix += " "
+					}
+
+					line = append(line, []byte(suffix)...)
+					fmt.Print(suffix)
+				default:
+					prefix := longestCommonPrefix(matches)
+
+					if len(prefix) > len(line) {
+						suffix := prefix[len(line):]
+						line = append(line, []byte(suffix)...)
+						fmt.Print(suffix)
+					} else {
+						if !s.hasPressedTab {
+							fmt.Print("\a")
+							s.hasPressedTab = !s.hasPressedTab
+							continue
+						}
+
+						fmt.Print("\r\n")
+						// this is ugly code but if we are on a dir we shouldnt print the relative or absolute
+						// path so we do a small cleanup on here...
+						// there are better solutions but i must keep going for now
+
+						if strings.Contains(arg, "/") {
+							cleanUpPaths(matches)
+						}
+						os.Stdout.Write([]byte(strings.Join(matches, "  ")))
+						fmt.Print("\r\n")
+						fmt.Print(s.prompt, string(line))
+						s.hasPressedTab = false
+						continue
+					}
+				}
+			}
 		case 0x7f, 0x08:
 			// Backspace
 			if len(line) > 0 {
@@ -174,7 +259,7 @@ func handleCommand(c Command) bool {
 	case c.commandExistsInPath(c.name) != "":
 		c.runCommand()
 	default:
-		fmt.Println(c.name + ": " + messageCommandNotFound)
+		fmt.Printf("%s: %s\r\n", c.name, messageCommandNotFound)
 	}
 	return false
 }
