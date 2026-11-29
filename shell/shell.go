@@ -166,8 +166,15 @@ func (s *Shell) Run() error {
 				default:
 					prefix := longestCommonPrefix(matches)
 
-					if len(prefix) > len(line) {
-						suffix := prefix[len(line):]
+					toCompare := ""
+					if strings.Contains(arg, "/") {
+						toCompare = arg[strings.LastIndex(arg, "/")+1:]
+					} else {
+						toCompare = arg
+					}
+
+					if len(prefix) > len(toCompare) {
+						suffix := prefix[len(arg):]
 						line = append(line, []byte(suffix)...)
 						fmt.Print(suffix)
 					} else {
