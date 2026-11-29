@@ -173,6 +173,10 @@ func (s *Shell) Run() error {
 						toCompare = arg
 					}
 
+					// fmt.Println("")
+					// fmt.Println(arg)
+					// fmt.Println(matches)
+					// fmt.Println(toCompare)
 					if len(prefix) > len(toCompare) {
 						suffix := prefix[len(arg):]
 						line = append(line, []byte(suffix)...)

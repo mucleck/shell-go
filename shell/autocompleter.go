@@ -103,7 +103,7 @@ func (s *Shell) getFilesMatches(input string) (matches []string) {
 }
 
 func getArgument(input string) (arg string, start int) {
-	spacePos := strings.Index(input, " ")
+	spacePos := strings.LastIndex(input, " ")
 	return input[spacePos+1:], spacePos + 1
 }
 
