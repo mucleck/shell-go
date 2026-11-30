@@ -53,12 +53,10 @@ func New() *Shell {
 			"exit":     func(*Command) {},
 		},
 	}
-
 	return &s
 }
 
 const (
-	keyEnter = '\n'
 	keyCtrlC = 0x03
 	keyTab   = '\t'
 )
