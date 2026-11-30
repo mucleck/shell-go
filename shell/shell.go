@@ -111,98 +111,13 @@ func (s *Shell) Run() error {
 			fmt.Print(s.prompt)
 		case keyTab:
 			if completingCommand(line) {
-				matches := s.getCommandMatches(string(line))
-
-				switch len(matches) {
-				case 0:
-					fmt.Print("\a")
-				case 1:
-					suffix := matches[0][len(line):]
-					line = append(line, []byte(suffix+" ")...)
-					fmt.Print(suffix + " ")
-				default:
-					prefix := longestCommonPrefix(matches)
-
-					if len(prefix) > len(line) {
-						suffix := prefix[len(line):]
-						line = append(line, []byte(suffix)...)
-						fmt.Print(suffix)
-					} else {
-						if !s.hasPressedTab {
-							fmt.Print("\a")
-							s.hasPressedTab = !s.hasPressedTab
-							continue
-						}
-
-						fmt.Print("\r\n")
-						os.Stdout.Write([]byte(strings.Join(matches, "  ")))
-						fmt.Print("\r\n")
-						fmt.Print(s.prompt, string(line))
-						s.hasPressedTab = false
-						continue
-					}
+				skip := s.completeCommand(&line)
+				if skip {
+					continue
 				}
-
 				s.hasPressedTab = false
 			} else {
-				// clearly completing a file
-				// we  have to complete the last argument so we can look to get all the  bytes untill
-				// a space. If done correctly we should invoke the lexer and get the actual path considering thee "" and ''
-				// but this is fine for now and easy to replace in a future
-				arg, _ := getArgument(string(line))
-				matches := s.getFilesMatches(arg)
-
-				switch len(matches) {
-				case 0:
-					fmt.Print("\a")
-				case 1:
-					suffix := matches[0][len(arg):]
-					if !strings.HasSuffix(matches[0], "/") {
-						suffix += " "
-					}
-
-					line = append(line, []byte(suffix)...)
-					fmt.Print(suffix)
-				default:
-					prefix := longestCommonPrefix(matches)
-
-					toCompare := ""
-					if strings.Contains(arg, "/") {
-						toCompare = arg[strings.LastIndex(arg, "/")+1:]
-					} else {
-						toCompare = arg
-					}
-
-					// fmt.Println("")
-					// fmt.Println(arg)
-					// fmt.Println(matches)
-					// fmt.Println(toCompare)
-					if len(prefix) > len(toCompare) {
-						suffix := prefix[len(arg):]
-						line = append(line, []byte(suffix)...)
-						fmt.Print(suffix)
-					} else {
-						if !s.hasPressedTab {
-							fmt.Print("\a")
-							s.hasPressedTab = !s.hasPressedTab
-							continue
-						}
-
-						fmt.Print("\r\n")
-						// this is ugly code but if we are on a dir we shouldnt print the relative or absolute
-						// path so we do a small cleanup on here...
-						// there are better solutions but i must keep going for now
-
-						if strings.Contains(arg, "/") {
-							cleanUpPaths(matches)
-						}
-						os.Stdout.Write([]byte(strings.Join(matches, "  ")))
-						fmt.Print("\r\n")
-						fmt.Print(s.prompt, string(line))
-						s.hasPressedTab = false
-						continue
-					}
-				}
+				s.completeFile(&line)
 			}
 		case 0x7f, 0x08:
 			// Backspace
