@@ -45,11 +45,12 @@ func New() *Shell {
 		path:   os.Getenv("PATH"),
 		prompt: "$ ",
 		builtin: builtins{
-			"echo": echoCommand,
-			"type": typeCommand,
-			"pwd":  pwdCommand,
-			"cd":   cdCommand,
-			"exit": func(*Command) {},
+			"echo":     echoCommand,
+			"type":     typeCommand,
+			"pwd":      pwdCommand,
+			"cd":       cdCommand,
+			"complete": completeCommand,
+			"exit":     func(*Command) {},
 		},
 	}
 
@@ -111,11 +112,7 @@ func (s *Shell) Run() error {
 			fmt.Print(s.prompt)
 		case keyTab:
 			if completingCommand(line) {
-				skip := s.completeCommand(&line)
-				if skip {
-					continue
-				}
-				s.hasPressedTab = false
+				s.completeCommand(&line)
 			} else {
 				s.completeFile(&line)
 			}

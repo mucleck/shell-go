@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-func (s *Shell) completeCommand(line *[]byte) (skip bool) {
+func (s *Shell) completeCommand(line *[]byte) {
 	matches := s.getCommandMatches(string(*line))
 
 	switch len(matches) {
@@ -30,7 +30,7 @@ func (s *Shell) completeCommand(line *[]byte) (skip bool) {
 			if !s.hasPressedTab {
 				fmt.Print("\a")
 				s.hasPressedTab = !s.hasPressedTab
-				return true
+				return
 			}
 
 			fmt.Print("\r\n")
@@ -38,10 +38,9 @@ func (s *Shell) completeCommand(line *[]byte) (skip bool) {
 			fmt.Print("\r\n")
 			fmt.Print(s.prompt, string(*line))
 			s.hasPressedTab = false
-			return true
+			return
 		}
 	}
-	return skip
 }
 
 func (s *Shell) completeFile(line *[]byte) {

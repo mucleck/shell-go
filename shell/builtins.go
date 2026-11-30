@@ -8,6 +8,8 @@ import (
 
 type builtins map[string]func(*Command)
 
+func completeCommand(c *Command) {}
+
 func cdCommand(c *Command) {
 	if len(c.args) == 0 || c.args[0] == "~" {
 		homeDir, err := os.UserHomeDir()
