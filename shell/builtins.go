@@ -8,7 +8,17 @@ import (
 
 type builtins map[string]func(*Command)
 
-func completeCommand(c *Command) {}
+func completeCommand(c *Command) {
+	switch len(c.args) {
+	case 0:
+		break
+	default:
+		if c.args[0] == "-p" {
+			// checkForCompletitions
+			fmt.Printf("complete: %s: no completion specification\n", c.args[1])
+		}
+	}
+}
 
 func cdCommand(c *Command) {
 	if len(c.args) == 0 || c.args[0] == "~" {
