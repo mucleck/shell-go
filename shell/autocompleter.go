@@ -44,10 +44,9 @@ func (s *Shell) completeCommand(line *[]byte) {
 }
 
 func (s *Shell) completeFile(line *[]byte) {
-	// clearly completing a file
-	// we  have to complete the last argument so we can look to get all the  bytes untill
-	// a space. If done correctly we should invoke the lexer and get the actual path considering thee "" and ''
-	// but this is fine for now and easy to replace in a future
+	// if you ask why dont use the lexer and handle cases like "" '' or \
+	// its just because with getArgument we just strip anything from the last space to cuurrent pos so we are
+	// safe from taking everything in between, which the exact same thing as the lexer does
 	arg, _ := getArgument(string(*line))
 	matches := s.getFilesMatches(arg)
 
@@ -72,10 +71,6 @@ func (s *Shell) completeFile(line *[]byte) {
 			toCompare = arg
 		}
 
-		// fmt.Println("")
-		// fmt.Println(arg)
-		// fmt.Println(matches)
-		// fmt.Println(toCompare)
 		if len(prefix) > len(toCompare) {
 			suffix := prefix[len(arg):]
 			*line = append(*line, []byte(suffix)...)
